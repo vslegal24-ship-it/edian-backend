@@ -1,16 +1,6 @@
 require('dotenv').config();
 const express    = require('express');
 const http       = require('http');
-const dianRoutes  = require('./routes/dian');
-const fase2Routes = require('./routes/fase2');
-const authRoutes  = require('./routes/auth');
-const boldRoutes  = require('./routes/bold');
-const nitRoutes   = require('./routes/nit');
-const siigoRoutes = require('./routes/siigo');
-const empresasRoutes = require('./routes/empresas');
-const solicitudesRoutes = require('./routes/solicitudes');
-const calendarioRoutes = require('./routes/calendario');
-const contabilizacionRoutes = require('./routes/contabilizacion');
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -41,16 +31,34 @@ app.get('/', (req, res) => res.json({ status: 'ok', service: 'EDIAN Backend', ve
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 // ── Rutas ───────────────────────────────────────────────────
-app.use('/api/dian',  dianRoutes);
-app.use('/api/fase2', fase2Routes);
-app.use('/api/auth',  authRoutes);
-app.use('/api/bold',  boldRoutes);
-app.use('/api/nit',   nitRoutes);
-app.use('/api/siigo', siigoRoutes);
-app.use('/api/empresas', empresasRoutes);
-app.use('/api/solicitudes', solicitudesRoutes);
-app.use('/api/calendario', calendarioRoutes);
-app.use('/api/contabilizacion', contabilizacionRoutes);
+// Carga segura: si a un archivo de ruta le pasa algo (falta en el deploy,
+// error de sintaxis, etc.) se desactiva SOLO esa ruta y el resto del
+// backend sigue vivo. Nunca más un archivo faltante tumba todo.
+const RUTAS = [
+  ['/api/dian',           './routes/dian'],
+  ['/api/fase2',          './routes/fase2'],
+  ['/api/auth',           './routes/auth'],
+  ['/api/bold',           './routes/bold'],
+  ['/api/nit',            './routes/nit'],
+  ['/api/siigo',          './routes/siigo'],
+  ['/api/empresas',       './routes/empresas'],
+  ['/api/solicitudes',    './routes/solicitudes'],
+  ['/api/calendario',     './routes/calendario'],
+  ['/api/contabilizacion','./routes/contabilizacion'],
+  ['/api/plantillas',     './routes/plantillas'],
+];
+const rutasFallidas = [];
+for (const [ruta, mod] of RUTAS) {
+  try {
+    app.use(ruta, require(mod));
+    console.log('✓ ruta montada', ruta);
+  } catch (e) {
+    rutasFallidas.push({ ruta, mod, error: e.message });
+    console.error('✗ RUTA NO CARGADA', ruta, '→', mod, ':', e.message);
+  }
+}
+// Diagnóstico: qué rutas no cargaron (visible sin entrar a los logs)
+app.get('/_diag', (req, res) => res.json({ ok: true, rutasFallidas }));
 
 // ── Error handler ───────────────────────────────────────────
 app.use((err, req, res, next) => {
