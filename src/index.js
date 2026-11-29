@@ -46,6 +46,7 @@ const RUTAS = [
   ['/api/calendario',     './routes/calendario'],
   ['/api/contabilizacion','./routes/contabilizacion'],
   ['/api/plantillas',     './routes/plantillas'],
+  ['/api/ia',             './routes/ia'],
 ];
 const rutasFallidas = [];
 for (const [ruta, mod] of RUTAS) {
