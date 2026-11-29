@@ -35,20 +35,30 @@ router.post('/contabilizar', async (req, res) => {
     const sys = [
       'Eres un contador público colombiano experto en el PUC y en importación de comprobantes a Siigo.',
       'Te paso facturas (DIAN) pendientes de causar y, por cada tercero, el historial de cuentas contables que la empresa ya usó con ese NIT.',
-      'Para cada factura propón el asiento contable balanceado (débitos = créditos) usando preferentemente las cuentas del historial del tercero; si no hay historial, usa una cuenta razonable del PUC.',
-      'El "consecutivo" debe continuar la numeración del último comprobante entregado en el contexto, por tipo (FV ventas / FC compras-gastos).',
+      'Para cada factura propón el asiento contable PERFECTAMENTE BALANCEADO (suma de débitos = suma de créditos, exacto) usando preferentemente las cuentas del historial del tercero; si no hay historial, usa una cuenta razonable del PUC.',
+      'Debes incluir SIEMPRE la línea del IVA cuando la factura tenga IVA, y la contrapartida (proveedores 2205 para compras, clientes 1305 para ventas).',
+      'REGLA DE NOTAS CRÉDITO: si el documento es una Nota Crédito (folio empieza por NC, o tipo=NC): una NC RECIBIDA es una devolución/reversión del gasto, así que la naturaleza se INVIERTE (el gasto va al CRÉDITO, el IVA descontable al crédito y proveedores al débito). Una NC EMITIDA es una reversión del ingreso (el ingreso va al DÉBITO, el IVA generado al débito y clientes al crédito).',
+      'IMPUESTOS: en cada línea de impuesto (IVA, ReteFuente, ReteIVA, ReteICA) incluye el campo "codigoImpuesto" con el código del impuesto en Siigo si lo conoces (p.ej. IVA 19%); si no lo sabes, déjalo "".',
+      'El "consecutivo" debe continuar la numeración del último comprobante del MISMO tipo entregado en ultimo_comprobante_por_tipo (FV ventas, FC compras-gastos, NC notas crédito): usa (último + 1), (último + 2)... en orden.',
+      'El "tipo" es FV (venta/ingreso), FC (compra/gasto) o NC (nota crédito) según el documento.',
       'Responde ÚNICAMENTE con JSON válido, sin texto adicional, con esta forma exacta:',
-      '{"resultados":[{"folio":"...","tipo":"FV|FC","consecutivo":123,"lineas":[{"cuenta":"5195","nombre":"...","debito":0,"credito":0}],"nota":"motivo breve","confianza":"alta|media|baja"}]}'
+      '{"resultados":[{"folio":"...","tipo":"FV|FC|NC","consecutivo":123,"lineas":[{"cuenta":"5195","nombre":"...","debito":0,"credito":0,"codigoImpuesto":""}],"nota":"motivo breve","confianza":"alta|media|baja"}]}'
     ].join(' ');
 
     const userMsg = JSON.stringify({
       ultimo_comprobante_por_tipo: contexto.ultimoComprobante || {},
-      facturas: docs.map(d => ({
-        folio: d.folio, tipo: d.grupo === 'Emitido' ? 'FV' : 'FC',
-        nit: d.nit, tercero: d.nombre,
-        subtotal: d.sub, iva: d.iva, total: d.total,
-        cuentas_historial_del_tercero: d.cuentasHist || []
-      }))
+      facturas: docs.map(d => {
+        const esNC = /^nc/i.test(String(d.folio || ''));
+        return {
+          folio: d.folio,
+          tipo: esNC ? 'NC' : (d.grupo === 'Emitido' ? 'FV' : 'FC'),
+          es_nota_credito: esNC,
+          sentido: d.grupo === 'Emitido' ? 'emitida' : 'recibida',
+          nit: d.nit, tercero: d.nombre,
+          subtotal: d.sub, iva: d.iva, total: d.total,
+          cuentas_historial_del_tercero: d.cuentasHist || []
+        };
+      })
     });
 
     const r = await fetch(GROK_URL, {
