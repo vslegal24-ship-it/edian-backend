@@ -11,12 +11,12 @@ const supabase = createClient(
 const JWT_SECRET = process.env.JWT_SECRET || 'edian_jwt_secret_2025';
 
 // ── Módulos del sistema y plantillas de plan ──
-const MODULOS_TODOS = ['proceso','lotes','terceros','consulta-nit','conciliacion-banco','conciliacion-dian','bases','contabilizacion','siigo-probador'];
+const MODULOS_TODOS = ['proceso','lotes','terceros','consulta-nit','calendario','conciliacion-banco','conciliacion-dian','bases','contabilizacion','auditoria','informes-ia','siigo-probador'];
 const PLANTILLAS = {
-  free:    ['proceso','lotes','terceros','consulta-nit'],
-  basico:  ['proceso','lotes','terceros','consulta-nit'],
-  medio:   ['proceso','lotes','terceros','consulta-nit','conciliacion-banco','conciliacion-dian'],
-  premium: ['proceso','lotes','terceros','consulta-nit','conciliacion-banco','conciliacion-dian','bases','contabilizacion'],
+  free:    ['proceso','lotes','terceros','consulta-nit','calendario'],
+  basico:  ['proceso','lotes','terceros','consulta-nit','calendario'],
+  medio:   ['proceso','lotes','terceros','consulta-nit','calendario','conciliacion-banco','conciliacion-dian'],
+  premium: ['proceso','lotes','terceros','consulta-nit','calendario','conciliacion-banco','conciliacion-dian','bases','contabilizacion','auditoria','informes-ia'],
 };
 // Devuelve los módulos permitidos de un usuario: su lista propia, o la plantilla de su plan.
 // 'siigo-probador' solo para admin.
