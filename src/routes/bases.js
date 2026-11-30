@@ -108,6 +108,42 @@ router.get('/puc-lista', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
 });
 
+// POST /api/bases/dian  { empresa_id, filas:[{folio,grupo,tipo_doc,nit,nombre,subtotal,iva,total,fecha,cufe}] }
+router.post('/dian', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const filas = (Array.isArray(req.body.filas) ? req.body.filas : []).slice(0, 50000).map(f => ({
+      empresa_id: g.empresa,
+      folio: String(f.folio || '').slice(0, 60), grupo: String(f.grupo || '').slice(0, 20),
+      tipo_doc: String(f.tipo_doc || '').slice(0, 60), nit: String(f.nit || '').slice(0, 30),
+      nombre: String(f.nombre || '').slice(0, 200),
+      subtotal: Number(f.subtotal) || 0, iva: Number(f.iva) || 0, total: Number(f.total) || 0,
+      fecha: String(f.fecha || '').slice(0, 20), cufe: String(f.cufe || '').slice(0, 120),
+    })).filter(f => f.folio);
+    await supabase.from('edian_emp_dian').delete().eq('empresa_id', g.empresa);
+    await insertarPorLotes('edian_emp_dian', filas);
+    res.json({ ok: true, guardados: filas.length });
+  } catch (e) { console.error('[BASES] dian POST:', e.message); res.status(500).json({ ok: false, message: e.message }); }
+});
+
+// GET /api/bases/dian?empresa=  → facturas DIAN guardadas (para cruzar sin re-subir el Excel)
+router.get('/dian', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const out = []; const PAGE = 1000;
+    for (let desde = 0; desde < 60000; desde += PAGE) {
+      const { data, error } = await supabase.from('edian_emp_dian')
+        .select('folio,grupo,tipo_doc,nit,nombre,subtotal,iva,total,fecha,cufe')
+        .eq('empresa_id', g.empresa).order('id', { ascending: true }).range(desde, desde + PAGE - 1);
+      if (error) throw error;
+      if (!data || !data.length) break;
+      for (const r of data) out.push(r);
+      if (data.length < PAGE) break;
+    }
+    res.json({ ok: true, facturas: out });
+  } catch (e) { console.error('[BASES] dian GET:', e.message); res.status(500).json({ ok: false, message: e.message }); }
+});
+
 // GET /api/bases/cuentas-tercero?empresa=&nit=  → cuentas que ese NIT ya usó (para la IA)
 router.get('/cuentas-tercero', async (req, res) => {
   try {
