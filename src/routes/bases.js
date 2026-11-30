@@ -78,6 +78,36 @@ router.post('/movimientos', async (req, res) => {
   } catch (e) { console.error('[BASES] movimientos:', e.message); res.status(500).json({ ok: false, message: e.message }); }
 });
 
+// GET /api/bases/movimientos?empresa=  → libro diario guardado (para cruzar sin re-subir)
+router.get('/movimientos', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const out = [];
+    const PAGE = 1000;
+    for (let desde = 0; desde < 120000; desde += PAGE) {
+      const { data, error } = await supabase.from('edian_emp_movimientos')
+        .select('nit,comprobante,codigo_cuenta,nombre_cuenta,detalle,debito,credito,fecha')
+        .eq('empresa_id', g.empresa).order('id', { ascending: true }).range(desde, desde + PAGE - 1);
+      if (error) throw error;
+      if (!data || !data.length) break;
+      for (const r of data) out.push(r);
+      if (data.length < PAGE) break;
+    }
+    res.json({ ok: true, movimientos: out });
+  } catch (e) { console.error('[BASES] movimientos GET:', e.message); res.status(500).json({ ok: false, message: e.message }); }
+});
+
+// GET /api/bases/puc-lista?empresa=  → PUC guardado (para sugerir cuentas)
+router.get('/puc-lista', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const { data, error } = await supabase.from('edian_emp_puc')
+      .select('codigo,nombre').eq('empresa_id', g.empresa).limit(60000);
+    if (error) throw error;
+    res.json({ ok: true, puc: data || [] });
+  } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+});
+
 // GET /api/bases/cuentas-tercero?empresa=&nit=  → cuentas que ese NIT ya usó (para la IA)
 router.get('/cuentas-tercero', async (req, res) => {
   try {
