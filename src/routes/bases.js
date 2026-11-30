@@ -78,6 +78,29 @@ router.post('/movimientos', async (req, res) => {
   } catch (e) { console.error('[BASES] movimientos:', e.message); res.status(500).json({ ok: false, message: e.message }); }
 });
 
+// POST /api/bases/libro-raw  { empresa_id, cols:[...], filas:[[...]] }  → libro COMPLETO (todas las columnas)
+router.post('/libro-raw', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const cols = Array.isArray(req.body.cols) ? req.body.cols.slice(0, 80) : [];
+    const filas = Array.isArray(req.body.filas) ? req.body.filas.slice(0, 40000) : [];
+    await supabase.from('edian_emp_libro').delete().eq('empresa_id', g.empresa);
+    const { error } = await supabase.from('edian_emp_libro').insert({ empresa_id: g.empresa, cols, filas });
+    if (error) throw error;
+    res.json({ ok: true, guardados: filas.length });
+  } catch (e) { console.error('[BASES] libro-raw POST:', e.message); res.status(500).json({ ok: false, message: e.message }); }
+});
+
+// GET /api/bases/libro-raw?empresa=  → libro COMPLETO guardado
+router.get('/libro-raw', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const { data, error } = await supabase.from('edian_emp_libro').select('cols,filas').eq('empresa_id', g.empresa).maybeSingle();
+    if (error) throw error;
+    res.json({ ok: true, cols: (data && data.cols) || [], filas: (data && data.filas) || [] });
+  } catch (e) { console.error('[BASES] libro-raw GET:', e.message); res.status(500).json({ ok: false, message: e.message }); }
+});
+
 // GET /api/bases/movimientos?empresa=  → libro diario guardado (para cruzar sin re-subir)
 router.get('/movimientos', async (req, res) => {
   try {
@@ -158,7 +181,7 @@ router.get('/cuentas-tercero', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
 });
 
-// POST /api/bases/lote  { empresa_id, tipo, n_docs, causado, por_causar, revisar, nota }  (historial)
+// POST /api/bases/lote  { empresa_id, tipo, n_docs, causado, por_causar, revisar, nota, payload? }  (historial)
 router.post('/lote', async (req, res) => {
   try {
     const g = await guard(req, res); if (!g) return;
@@ -169,20 +192,36 @@ router.post('/lote', async (req, res) => {
       n_docs: Number(b.n_docs) || 0, causado: Number(b.causado) || 0,
       por_causar: Number(b.por_causar) || 0, revisar: Number(b.revisar) || 0,
       nota: String(b.nota || '').slice(0, 300),
+      payload: (b.payload && typeof b.payload === 'object') ? b.payload : null,
     });
     if (error) throw error;
     res.json({ ok: true });
   } catch (e) { console.error('[BASES] lote:', e.message); res.status(500).json({ ok: false, message: e.message }); }
 });
 
-// GET /api/bases/lotes?empresa=  → historial de lotes/planos
+// GET /api/bases/lotes?empresa=  → historial (sin el payload, para que la lista sea liviana)
 router.get('/lotes', async (req, res) => {
   try {
     const g = await guard(req, res); if (!g) return;
     const { data, error } = await supabase.from('edian_cont_lotes')
-      .select('*').eq('empresa_id', g.empresa).order('created_at', { ascending: false }).limit(50);
+      .select('id,tipo,n_docs,causado,por_causar,revisar,nota,created_at,payload')
+      .eq('empresa_id', g.empresa).order('created_at', { ascending: false }).limit(50);
     if (error) throw error;
-    res.json({ ok: true, lotes: data || [] });
+    // Marca si el lote se puede retomar, pero NO manda el payload completo en la lista
+    const lotes = (data || []).map(l => { const r = Object.assign({}, l); r.retomable = !!(l.payload && l.payload.docs); delete r.payload; return r; });
+    res.json({ ok: true, lotes });
+  } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+});
+
+// GET /api/bases/lote?empresa=&id=  → estado completo de un lote para RETOMARLO
+router.get('/lote', async (req, res) => {
+  try {
+    const g = await guard(req, res); if (!g) return;
+    const id = req.query.id;
+    const { data, error } = await supabase.from('edian_cont_lotes')
+      .select('payload').eq('empresa_id', g.empresa).eq('id', id).maybeSingle();
+    if (error) throw error;
+    res.json({ ok: true, payload: (data && data.payload) || null });
   } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
 });
 
