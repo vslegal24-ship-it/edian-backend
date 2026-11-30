@@ -70,6 +70,8 @@ router.post('/contabilizar', async (req, res) => {
       body: JSON.stringify({
         model: GROK_MODEL,
         temperature: 0.2,
+        max_tokens: 8000,
+        response_format: { type: 'json_object' },   // fuerza salida JSON pura (evita texto alrededor)
         messages: [ { role: 'system', content: sys }, { role: 'user', content: userMsg } ]
       })
     });
@@ -81,11 +83,13 @@ router.post('/contabilizar', async (req, res) => {
     }
     const data = await r.json();
     let content = (((data.choices || [])[0] || {}).message || {}).content || '';
-    content = String(content).replace(/^```json/i, '').replace(/^```/, '').replace(/```$/, '').trim();
+    content = String(content)
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')   // quita el razonamiento del modelo si lo incluye
+      .replace(/```json/gi, '').replace(/```/g, '').trim();
     let parsed = null;
     try { parsed = JSON.parse(content); }
     catch (e) {
-      const m = content.match(/\{[\s\S]*\}/);
+      const m = content.match(/\{[\s\S]*\}/);   // toma el primer objeto { ... } que encuentre
       if (m) { try { parsed = JSON.parse(m[0]); } catch (e2) {} }
     }
     if (!parsed) return res.status(200).json({ ok: false, message: 'La IA respondió pero no en JSON. Intenta de nuevo.', crudo: content.slice(0, 500) });
