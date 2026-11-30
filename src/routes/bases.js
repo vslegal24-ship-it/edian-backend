@@ -186,16 +186,23 @@ router.post('/lote', async (req, res) => {
   try {
     const g = await guard(req, res); if (!g) return;
     const b = req.body || {};
-    const { error } = await supabase.from('edian_cont_lotes').insert({
+    const row = {
       empresa_id: g.empresa, usuario_id: g.user.id,
       tipo: (b.tipo === 'plano' ? 'plano' : 'cruce'),
       n_docs: Number(b.n_docs) || 0, causado: Number(b.causado) || 0,
       por_causar: Number(b.por_causar) || 0, revisar: Number(b.revisar) || 0,
       nota: String(b.nota || '').slice(0, 300),
       payload: (b.payload && typeof b.payload === 'object') ? b.payload : null,
-    });
+    };
+    if (b.id) {   // actualizar un lote existente (guardar el avance al retomar)
+      const { data, error } = await supabase.from('edian_cont_lotes').update(row)
+        .eq('id', b.id).eq('empresa_id', g.empresa).select('id').maybeSingle();
+      if (error) throw error;
+      return res.json({ ok: true, id: (data && data.id) || b.id });
+    }
+    const { data, error } = await supabase.from('edian_cont_lotes').insert(row).select('id').maybeSingle();
     if (error) throw error;
-    res.json({ ok: true });
+    res.json({ ok: true, id: data && data.id });
   } catch (e) { console.error('[BASES] lote:', e.message); res.status(500).json({ ok: false, message: e.message }); }
 });
 
